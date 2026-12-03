@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glass Sensor Card demo</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+  body{margin:0;padding:24px;min-height:100vh;box-sizing:border-box;background:linear-gradient(140deg,#17223f,#2a1b45 55%,#0d2b35);font-family:system-ui,sans-serif}
+  main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;align-items:start;max-width:980px;margin:auto}
+  ha-card{display:block}
+  glass-sensor-card{height:max-content}
+</style>
+</head>
+<body>
+<main id="grid"></main>
+<script>
+  // stand-in for Home Assistant's icon element; the MDI font is for this demo only
+  customElements.define('ha-icon', class extends HTMLElement {
+    static get observedAttributes() { return ['icon']; }
+    connectedCallback() { this.draw(); }
+    attributeChangedCallback() { this.draw(); }
+    draw() {
+      var root = this.shadowRoot || this.attachShadow({ mode: 'open' });
+      var name = (this.getAttribute('icon') || '').replace('mdi:', '');
+      root.innerHTML = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">' +
+        '<i class="mdi mdi-' + name.replace(/[^a-z0-9-]/g, '') + '" style="font-size:var(--mdc-icon-size,24px);line-height:1"></i>';
+    }
+  });
+</script>
+<script src="../dist/glass-sensor-card.js"></script>
+<script>
+  function s(state, unit) { return { state: state, attributes: { unit_of_measurement: unit } }; }
+  var hass = { states: {
+    'sensor.t': s('21.4', '°C'), 'sensor.h': s('46', '%'), 'sensor.co2': s('1240', 'ppm'), 'sensor.pm25': s('6.2', 'µg/m³'),
+    'sensor.pm10': s('18', 'µg/m³'), 'sensor.voc': s('220', 'ppb'), 'sensor.aqi': s('34'), 'sensor.p': s('1014', 'hPa'),
+    'sensor.b': s('82', '%'), 'sensor.off': s('unavailable', '%')
+  } };
+  [
+    { name: 'Bedroom', temperature: 'sensor.t', humidity: 'sensor.h' },
+    { name: 'Living room', temperature: 'sensor.t', humidity: 'sensor.h', co2: 'sensor.co2', pm2_5: 'sensor.pm25', pm10: 'sensor.pm10', voc: 'sensor.voc', aqi: 'sensor.aqi', pressure: 'sensor.p', battery: 'sensor.b' },
+    { name: 'Cellar', temperature: 'sensor.t', humidity: 'sensor.off' }
+  ].forEach(function (config) {
+    var card = document.createElement('glass-sensor-card');
+    card.setConfig(config);
+    card.hass = hass;
+    document.getElementById('grid').appendChild(card);
+  });
+</script>
+</body>
+</html>
