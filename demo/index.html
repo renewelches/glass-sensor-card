@@ -8,13 +8,16 @@
 <style>
   body{margin:0;padding:24px;min-height:100vh;box-sizing:border-box;background:linear-gradient(140deg,#17223f,#2a1b45 55%,#0d2b35);font-family:system-ui,sans-serif}
   main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;align-items:start;max-width:980px;margin:auto}
-  ha-card{display:block}
   glass-sensor-card{height:max-content}
 </style>
 </head>
 <body>
 <main id="grid"></main>
 <script>
+  // like Home Assistant's ha-card, a block element
+  customElements.define('ha-card', class extends HTMLElement {
+    connectedCallback() { this.style.display = 'block'; }
+  });
   // stand-in for Home Assistant's icon element; the MDI font is for this demo only
   customElements.define('ha-icon', class extends HTMLElement {
     static get observedAttributes() { return ['icon']; }
