@@ -61,6 +61,19 @@ All options:
 
 At least one sensor is required.
 
+## Sizing
+
+By default the card is as tall as its content. In a sections view you can give it
+a row count, down to 2 rows (120 px); the layout then shrinks to fit:
+
+- At 2 rows the header and values are smaller, the subtitle is hidden, and the
+  tiles drop their text labels.
+- Extra readings become small chips. Those that do not fit are hidden, with the
+  worst air quality levels listed first. At 2 rows and 6 columns that is about
+  two chips; give the card more rows or columns to see them all.
+- Values without a display precision are rounded to at most two decimals (two
+  significant digits below 1).
+
 ## Colour coding
 
 The header names the worst colour-coded reading. These colours are a quick

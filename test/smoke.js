@@ -214,6 +214,25 @@ function makeCard(states, cfg, extra) {
   check('every editor field has a label', names.every((n) => form.computeLabel({ name: n })));
 }
 
+// ---- fixed rows and precision ----
+{
+  const cfg = { temperature: 'sensor.t' };
+  const states = { 'sensor.t': S('20', '°C') };
+  const root = (c) => makeCard(states, Object.assign({}, cfg, c)).html().match(/<ha-card[^>]*>/)[0];
+  check('auto height has no fixed layout', !root({}).includes('fixed') && !root({ grid_options: { rows: 'auto' } }).includes('fixed'));
+  check('a row count selects the fitting layout', root({ grid_options: { rows: 2 } }).includes('fixed') && root({ grid_options: { rows: 2 } }).includes('min-height:120px'));
+  check('legacy layout_options rows work too', root({ layout_options: { grid_rows: 2 } }).includes('fixed'));
+  check('two rows is the minimum', new Card().getGridOptions().min_rows === 2);
+  const shown = (state, extra) => makeCard({ 'sensor.t': S(state, '%') }, cfg, extra).$('v_temperature').textContent;
+  check('long raw decimals are rounded', shown('49.600000000000001') === '49.6' && shown('21.456789') === '21.46' && shown('0.001234') === '0.0012');
+  check('short values are left alone', shown('19.50') === '19.50' && shown('1013') === '1013');
+  const precision = { entities: { 'sensor.t': { display_precision: 0 } } };
+  check('display precision is honoured', shown('49.600000000000001', precision) === '50');
+  const seen = [];
+  shown('49.600000000000001', { formatEntityState: (s) => { seen.push(s.state); return s.state + ' %'; } });
+  check('Home Assistant formats the rounded value', seen[0] === '49.6');
+}
+
 const failed = results.filter(([, ok]) => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} checks passed`);
 process.exit(failed ? 1 : 0);

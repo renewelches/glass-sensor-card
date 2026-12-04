@@ -123,6 +123,14 @@
     return { rank: i, name: EPA[i].name, color: EPA[i].color };
   }
 
+  // without a display precision, cut long raw decimals such as 49.600000000000001
+  function tidy(hass, id, s) {
+    var raw = String(s.state), reg = hass.entities && hass.entities[id];
+    if ((reg && num(reg.display_precision) !== null) || !/^-?\d+\.\d{3,}$/.test(raw)) return s;
+    var n = Number(raw);
+    return Object.assign({}, s, { state: String(Math.abs(n) < 1 ? Number(n.toPrecision(2)) : Math.round(n * 100) / 100) });
+  }
+
   // the reading as shown: Home Assistant's own formatting and the entity's own unit
   function reading(hass, id) {
     var s = st(hass, id);
@@ -130,12 +138,19 @@
     if (s.state === 'unavailable' || s.state === 'unknown' || s.state === '') {
       return { ok: false, value: '—', unit: '', note: s.state === 'unavailable' ? 'Unavailable' : 'Unknown', number: null };
     }
-    var unit = s.attributes.unit_of_measurement || '', text = String(s.state);
-    if (hass.formatEntityState) { try { text = String(hass.formatEntityState(s)); } catch (e) { /* ignore */ } }
+    var unit = s.attributes.unit_of_measurement || '', shown = tidy(hass, id, s), text = String(shown.state);
+    var reg = hass.entities && hass.entities[id], digits = reg ? num(reg.display_precision) : null, n = Number(s.state);
+    if (digits !== null && isFinite(n)) text = n.toFixed(clamp(digits, 0, 20));
+    if (hass.formatEntityState) { try { text = String(hass.formatEntityState(shown)); } catch (e) { /* ignore */ } }
     if (unit && text.slice(-unit.length) === unit) text = text.slice(0, -unit.length).trim();
-    else if (text !== String(s.state)) unit = '';
-    var n = Number(s.state);
+    else if (hass.formatEntityState && text !== String(shown.state)) unit = '';
     return { ok: true, value: text, unit: unit, note: '', number: isFinite(n) ? n : null, rawUnit: s.attributes.unit_of_measurement || '' };
+  }
+
+  // the number of rows when a sections view gives the card a fixed height, else null
+  function fixedRows(c) {
+    var g = c.grid_options || {}, l = c.layout_options || {};
+    return num(g.rows !== undefined ? g.rows : l.grid_rows);
   }
 
   function areaName(hass, id) {
@@ -171,7 +186,7 @@
     '.bat{--ic:16px;display:flex;align-items:center;gap:3px;flex:none;font-size:12px;opacity:.7;padding:6px 8px;border-radius:12px}' +
     '.main,.extra{display:grid;gap:10px}' +
     '.main{flex:1 0 auto;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}' +
-    '.extra{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}' +
+    '.extra{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}' +
     '.rd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;border-radius:20px;text-align:center;' +
     '  background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.14);' +
     '  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 12px 28px rgba(0,0,0,.35);transition:all .3s}' +
@@ -184,7 +199,42 @@
     '.rd.lvl{background:linear-gradient(160deg,rgba(var(--l),.34),rgba(var(--l),.1));border-color:rgba(var(--l),.7)}' +
     '.na .v{opacity:.5}' +
     '.glass.plain .rd{background:none;border-color:var(--divider-color,rgba(127,127,127,.3));box-shadow:none}' +
-    '.glass.plain .rd.lvl{background:rgba(var(--l),.18);border-color:rgb(var(--l))}';
+    '.glass.plain .rd.lvl{background:rgba(var(--l),.18);border-color:rgb(var(--l))}' +
+    '.glass{container-type:inline-size}' +
+    // narrow cards: tighter header and side-by-side tiles so names and values are not cut off
+    '@container (max-width:260px){.hd{gap:8px}.orb{--ic:18px;width:30px;height:30px;border-radius:11px}.t{font-size:15px}.pc{padding-left:12px;padding-right:12px}' +
+      '.main{gap:6px}.main:not(.one) .rd{padding-left:1px;padding-right:1px}.main:not(.one) .k{--ic:10px;font-size:9.5px;gap:1px}.main:not(.one) .v{font-size:21px}.extra .v{font-size:14px}.extra .rd{padding-left:2px;padding-right:2px}}' +
+    '@container (max-width:175px){.main:not(.one) .v{font-size:17px}.main:not(.one) .k ha-icon{display:none}.bat ha-icon{display:none}}' +
+    // fixed height (sections view with a row count): fit the content to the card
+    '.glass.fixed{container-type:size;overflow:hidden}' +
+    '.fixed .pc{min-height:0;overflow:hidden}.fixed .hd{flex:none}' +
+    '.fixed .main{flex:1 1 0;min-height:0;grid-auto-rows:minmax(0,1fr)}.fixed .main .rd{min-height:0;overflow:hidden}' +
+    '.fixed .extra{min-height:0;overflow:hidden}' +
+    // extra readings become small chips; whole rows that do not fit are hidden, worst levels come first
+    '@container (max-height:399px){' +
+      '.fixed .extra{display:flex;flex:none;flex-wrap:wrap;align-content:flex-start;gap:5px;max-height:135px}' +
+      '.fixed .extra .rd{flex:1 0 62px;height:30px;order:var(--o,0);gap:0;padding:1px 4px;border-radius:10px;box-shadow:none}' +
+      '.fixed .extra .k{--ic:10px;font-size:9px;line-height:12px}.fixed .extra .v{font-size:12px;line-height:14px}' +
+    '}' +
+    '@container (max-height:280px){.fixed .extra{max-height:100px}}' +
+    '@container (max-height:215px){.fixed .extra{max-height:65px}' +
+      // main and extra readings together: shrink the header and big tiles already at three rows
+      '.fixed.mix .pc{gap:6px}.fixed.mix .hd{height:30px}.fixed.mix .s{display:none}.fixed.mix .main .rd{flex-direction:row;gap:4px;padding:0 3px}' +
+      '.fixed.mix .main .rd:not(.na) .k span{display:none}.fixed.mix .main .v{font-size:20px}}' +
+    // two rows (about 120px)
+    '@container (max-height:150px){' +
+      '.fixed .pc{padding:7px 10px 8px;gap:5px}' +
+      '.fixed .hd{gap:8px;height:26px}.fixed .orb{--ic:16px;width:26px;height:26px;border-radius:9px;box-shadow:0 0 14px rgba(var(--a),.35)}' +
+      '.fixed .t{font-size:14px}.fixed .s{display:none}.fixed .bat{--ic:13px;font-size:11px;padding:0}' +
+      '.fixed .main{gap:6px}.fixed .main .rd{flex-direction:row;gap:5px;padding:0 6px;border-radius:14px;box-shadow:none}' +
+      '.fixed .main .k{flex:0 1 auto;min-width:14px}.fixed .main .rd:not(.na) .k span{display:none}' +
+      '.fixed .main .v{font-size:22px;flex:none}.fixed .main.one .v{font-size:30px}' +
+      '.fixed .extra{max-height:30px}' +
+    '}' +
+    // narrow two-up tiles: the value needs the room more than the icon
+    '@container (max-height:215px) and (max-width:230px){.fixed.mix .main .k{display:none}.fixed.mix .main .v{font-size:18px}}' +
+    '@container (max-height:150px) and (max-width:230px){.fixed .main:not(.one) .k{display:none}.fixed .main:not(.one) .v{font-size:20px}}' +
+    '@container (max-height:215px) and (max-width:175px){.fixed .main:not(.one) .v{font-size:16px}}';
 
   var DEF = {
     name: '', icon: '', color_coding: true,
@@ -264,7 +314,7 @@
       if (!old || old.locale !== h.locale || ALL.some(function (d) { return c[d.key] && old.states[c[d.key]] !== h.states[c[d.key]]; })) this._update();
     }
     getCardSize() { return this._config && EXTRA.some(this._has, this) ? 4 : 3; }
-    getGridOptions() { return { columns: 6, rows: 'auto', min_columns: 6 }; }
+    getGridOptions() { return { columns: 6, rows: 'auto', min_columns: 6, min_rows: 2 }; }
     _has(d) { return !!this._config[d.key]; }
     _$(id) { return this.shadowRoot.getElementById(id); }
     _moreInfo(key) {
@@ -280,15 +330,18 @@
         return '<button class="rd" id="r_' + d.key + '"><span class="k"><ha-icon icon="' + d.icon + '"></ha-icon><span id="k_' + d.key + '"></span></span>' +
           '<span class="v"><span id="v_' + d.key + '"></span><span class="u" id="u_' + d.key + '"></span></span></button>';
       }
+      var rows = fixedRows(c);
+      // the minimum keeps a fixed card from collapsing where the view gives it no height (56px rows, 8px gaps)
+      var minHeight = Math.max(num(c.min_height) || 0, rows ? rows * 64 - 8 : 0);
       this.shadowRoot.innerHTML = '<style>' + CSS + '</style>' +
-        '<ha-card class="glass' + (c.glass === false ? ' plain' : '') + '" id="root"' + (num(c.min_height) ? ' style="min-height:' + num(c.min_height) + 'px"' : '') + '>' +
+        '<ha-card class="glass' + (c.glass === false ? ' plain' : '') + (rows ? ' fixed' : '') + (main.length && extra.length ? ' mix' : '') + '" id="root"' + (minHeight ? ' style="min-height:' + minHeight + 'px"' : '') + '>' +
         '<div class="pc">' +
           '<div class="hd">' +
             '<div class="orb"><ha-icon icon="' + esc(c.icon || 'mdi:home-thermometer-outline') + '"></ha-icon></div>' +
             '<div class="tx"><div class="t" id="nm"></div><div class="s" id="st"></div></div>' +
             (c.battery ? '<button class="bat" id="r_battery"><ha-icon id="bic" icon="mdi:battery"></ha-icon><span id="v_battery"></span><span id="u_battery"></span></button>' : '') +
           '</div>' +
-          (main.length ? '<div class="main">' + main.map(tile).join('') + '</div>' : '') +
+          (main.length ? '<div class="main' + (main.length === 1 ? ' one' : '') + '">' + main.map(tile).join('') + '</div>' : '') +
           (extra.length ? '<div class="extra">' + extra.map(tile).join('') + '</div>' : '') +
         '</div>' +
         '</ha-card>';
@@ -322,6 +375,7 @@
         self._$('k_' + d.key).textContent = r.note || d.label;
         el.classList.toggle('lvl', !!level);
         if (level) el.style.setProperty('--l', level.color);
+        el.style.setProperty('--o', level ? -level.rank : 0);
         if (level && (!worst || level.rank > worst.rank)) { worst = level; worstLabel = d.label; }
       });
       var first = used[0], s = st(h, c[first.key]);
