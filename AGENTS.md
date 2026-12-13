@@ -56,6 +56,7 @@ If any fails, fix the code before committing. Do not add `--no-verify` or bypass
 
 - `Validate`: HACS validation, JavaScript syntax, Smoke test.
 - `Security`: Third-party URL scan, CodeQL.
+- `gitleaks`: secret scan on pull requests and `main`.
 - `Release`: tag-triggered checks and publish.
 - Actions are locked to commit SHAs in `.github/workflows/actions.lock`; `uses:` lines carry version tags. After changing a workflow, run `gh actions-lock` and commit the result. Never edit the lockfile by hand. Dependabot updates it weekly.
   All workflows use the same Node LTS version.
